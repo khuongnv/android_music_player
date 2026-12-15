@@ -121,13 +121,24 @@ public struct LibraryView: View {
                                                 VStack(alignment: .leading, spacing: 3) {
                                                     Text(song.title)
                                                         .font(.system(size: 15, weight: .semibold))
-                                                        .foregroundColor(ColorTokens.textPrimary)
+                                                        .foregroundColor(playerService.currentSong?.id == song.id ? ColorTokens.primaryAccent : ColorTokens.textPrimary)
                                                         .lineLimit(1)
                                                     
-                                                    Text(song.artist)
-                                                        .font(.system(size: 12))
-                                                        .foregroundColor(ColorTokens.textSecondary)
-                                                        .lineLimit(1)
+                                                    Group {
+                                                        if let track = song.trackNumber, track > 0 {
+                                                            Text("#\(track)")
+                                                                .font(.system(size: 12, weight: .medium).monospacedDigit())
+                                                                .foregroundColor(playerService.currentSong?.id == song.id ? ColorTokens.primaryAccent.opacity(0.85) : ColorTokens.textSecondary)
+                                                            + Text(" • \(song.artist)")
+                                                                .font(.system(size: 12))
+                                                                .foregroundColor(ColorTokens.textSecondary)
+                                                        } else {
+                                                            Text(song.artist)
+                                                                .font(.system(size: 12))
+                                                                .foregroundColor(ColorTokens.textSecondary)
+                                                        }
+                                                    }
+                                                    .lineLimit(1)
                                                 }
                                                 
                                                 Spacer()
@@ -215,6 +226,14 @@ public struct LibraryView: View {
             }
         }
         
+        // Mặc định sắp xếp theo ID3 Track Number tăng dần (bài không có track xuống cuối theo tên A-Z)
+        combined.sort { lhs, rhs in
+            let lt = (lhs.trackNumber ?? 0) > 0 ? lhs.trackNumber! : Int.max
+            let rt = (rhs.trackNumber ?? 0) > 0 ? rhs.trackNumber! : Int.max
+            if lt != rt { return lt < rt }
+            return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+        }
+
         self.songs = combined
         self.isLoading = false
     }

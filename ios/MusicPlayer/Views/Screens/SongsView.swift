@@ -6,13 +6,53 @@ public struct SongsView: View {
     @Environment(\.dismiss) private var dismiss
     
     @State private var searchText: String = ""
-    @State private var sortOption: SortOption = .title
+    @AppStorage("songs_sort_order") private var sortOptionRaw: String = SortOption.trackAsc.rawValue
+    
+    private var sortOption: SortOption {
+        SortOption(rawValue: sortOptionRaw) ?? .trackAsc
+    }
+    
+    private var sortOptionBinding: Binding<SortOption> {
+        Binding(
+            get: { SortOption(rawValue: sortOptionRaw) ?? .trackAsc },
+            set: { sortOptionRaw = $0.rawValue }
+        )
+    }
     
     public enum SortOption: String, CaseIterable, Identifiable {
-        case title = "Tiêu đề"
-        case artist = "Nghệ sĩ"
-        case duration = "Thời lượng"
+        case trackAsc = "TRACK_ASC"
+        case trackDesc = "TRACK_DESC"
+        case titleAsc = "TITLE_ASC"
+        case titleDesc = "TITLE_DESC"
+        case artistAsc = "ARTIST_ASC"
+        case durationDesc = "DURATION_DESC"
+        case durationAsc = "DURATION_ASC"
+        
         public var id: String { rawValue }
+        
+        public var displayName: String {
+            switch self {
+            case .trackAsc: return "Track ID (Tăng dần)"
+            case .trackDesc: return "Track ID (Giảm dần)"
+            case .titleAsc: return "Tên bài hát (A → Z)"
+            case .titleDesc: return "Tên bài hát (Z → A)"
+            case .artistAsc: return "Nghệ sĩ (A → Z)"
+            case .durationDesc: return "Thời lượng (Dài → Ngắn)"
+            case .durationAsc: return "Thời lượng (Ngắn → Dài)"
+            }
+        }
+        
+        public var shortLabel: String {
+            switch self {
+            case .trackAsc: return "Track ↑"
+            case .trackDesc: return "Track ↓"
+            case .titleAsc: return "Tên A-Z"
+            case .titleDesc: return "Tên Z-A"
+            case .artistAsc: return "Nghệ sĩ"
+            case .durationDesc: return "Dài nhất"
+            case .durationAsc: return "Ngắn nhất"
+            }
+        }
     }
     
     private var filteredSongs: [Song] {
@@ -21,16 +61,45 @@ public struct SongsView: View {
             result = result.filter {
                 $0.title.localizedCaseInsensitiveContains(searchText) ||
                 $0.artist.localizedCaseInsensitiveContains(searchText) ||
-                $0.album.localizedCaseInsensitiveContains(searchText)
+                $0.album.localizedCaseInsensitiveContains(searchText) ||
+                ($0.trackNumber.map { String($0).contains(searchText) } ?? false)
             }
         }
         switch sortOption {
-        case .title:
-            result.sort { $0.title.localizedCompare($1.title) == .orderedAscending }
-        case .artist:
-            result.sort { $0.artist.localizedCompare($1.artist) == .orderedAscending }
-        case .duration:
+        case .trackAsc:
+            result.sort { lhs, rhs in
+                let lt = (lhs.trackNumber ?? 0) > 0 ? lhs.trackNumber! : Int.max
+                let rt = (rhs.trackNumber ?? 0) > 0 ? rhs.trackNumber! : Int.max
+                if lt != rt { return lt < rt }
+                return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+            }
+        case .trackDesc:
+            result.sort { lhs, rhs in
+                let lHas = (lhs.trackNumber ?? 0) > 0
+                let rHas = (rhs.trackNumber ?? 0) > 0
+                if lHas != rHas { return lHas }
+                if lHas && rHas && lhs.trackNumber! != rhs.trackNumber! {
+                    return lhs.trackNumber! > rhs.trackNumber!
+                }
+                return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+            }
+        case .titleAsc:
+            result.sort { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        case .titleDesc:
+            result.sort { $0.title.localizedStandardCompare($1.title) == .orderedDescending }
+        case .artistAsc:
+            result.sort { lhs, rhs in
+                let cmp = lhs.artist.localizedStandardCompare(rhs.artist)
+                if cmp != .orderedSame { return cmp == .orderedAscending }
+                let lt = (lhs.trackNumber ?? 0) > 0 ? lhs.trackNumber! : Int.max
+                let rt = (rhs.trackNumber ?? 0) > 0 ? rhs.trackNumber! : Int.max
+                if lt != rt { return lt < rt }
+                return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+            }
+        case .durationDesc:
             result.sort { $0.duration > $1.duration }
+        case .durationAsc:
+            result.sort { $0.duration < $1.duration }
         }
         return result
     }
@@ -63,17 +132,17 @@ public struct SongsView: View {
                     Spacer()
                     
                     Menu {
-                        Picker("Sắp xếp", selection: $sortOption) {
+                        Picker("Sắp xếp", selection: sortOptionBinding) {
                             ForEach(SortOption.allCases) { opt in
-                                Text(opt.rawValue).tag(opt)
+                                Text(opt.displayName).tag(opt)
                             }
                         }
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "arrow.up.arrow.down")
-                            Text(sortOption.rawValue)
+                            Text(sortOption.shortLabel)
                         }
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(ColorTokens.primaryAccent)
                     }
                 }
@@ -83,19 +152,31 @@ public struct SongsView: View {
                 // Songs List
                 List {
                     ForEach(filteredSongs) { song in
+                        let isCurrent = playerService.currentSong?.id == song.id
                         HStack(spacing: 14) {
                             SongArtworkView(artworkURL: song.artworkURL, size: 44, cornerRadius: 8, iconSize: 20)
                             
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(song.title)
                                     .font(.system(size: 16, weight: .semibold))
-                                    .foregroundColor(ColorTokens.textPrimary)
+                                    .foregroundColor(isCurrent ? ColorTokens.primaryAccent : ColorTokens.textPrimary)
                                     .lineLimit(1)
                                 
-                                Text(song.artist)
-                                    .font(.system(size: 13))
-                                    .foregroundColor(ColorTokens.textSecondary)
-                                    .lineLimit(1)
+                                Group {
+                                    if let track = song.trackNumber, track > 0 {
+                                        Text("#\(track)")
+                                            .font(.system(size: 13, weight: .medium).monospacedDigit())
+                                            .foregroundColor(isCurrent ? ColorTokens.primaryAccent.opacity(0.85) : ColorTokens.textSecondary)
+                                        + Text(" • \(song.artist)")
+                                            .font(.system(size: 13))
+                                            .foregroundColor(ColorTokens.textSecondary)
+                                    } else {
+                                        Text(song.artist)
+                                            .font(.system(size: 13))
+                                            .foregroundColor(ColorTokens.textSecondary)
+                                    }
+                                }
+                                .lineLimit(1)
                             }
                             
                             Spacer()

@@ -2,6 +2,8 @@ package com.apple.android.music.data.local.room
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.apple.android.music.data.local.room.dao.AlbumDao
 import com.apple.android.music.data.local.room.dao.ArtistDao
 import com.apple.android.music.data.local.room.dao.PlaybackActivityDao
@@ -26,7 +28,7 @@ import com.apple.android.music.data.local.room.entity.SongEntity
         ArtistEntity::class,
         PlaybackActivityEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class MusicDatabase : RoomDatabase() {
@@ -38,5 +40,11 @@ abstract class MusicDatabase : RoomDatabase() {
     
     companion object {
         const val DATABASE_NAME = "music_player_db"
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE songs ADD COLUMN trackNumber INTEGER DEFAULT NULL")
+            }
+        }
     }
 }

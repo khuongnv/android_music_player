@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.apple.android.music.domain.model.Album
 import com.apple.android.music.domain.model.Artist
 import com.apple.android.music.domain.model.Song
+import com.apple.android.music.domain.model.SongSortOrder
 import com.apple.android.music.domain.repository.MusicRepository
 import com.apple.android.music.domain.repository.PlaylistRepository
 import com.apple.android.music.player.MusicServiceConnection
@@ -119,10 +120,10 @@ class LibraryViewModel @Inject constructor(
 
     fun toggleSortOrder() {
         _uiState.update { state ->
-            val newOrder = if (state.sortOrder == SongSortOrder.NAME_ASC) {
-                SongSortOrder.NAME_DESC
+            val newOrder = if (state.sortOrder == SongSortOrder.TRACK_ASC) {
+                SongSortOrder.TRACK_DESC
             } else {
-                SongSortOrder.NAME_ASC
+                SongSortOrder.TRACK_ASC
             }
             state.copy(
                 sortOrder = newOrder,
@@ -132,10 +133,7 @@ class LibraryViewModel @Inject constructor(
     }
 
     private fun applySort(songs: List<Song>, order: SongSortOrder): List<Song> {
-        return when (order) {
-            SongSortOrder.NAME_ASC -> songs.sortedBy { it.title.lowercase() }
-            SongSortOrder.NAME_DESC -> songs.sortedByDescending { it.title.lowercase() }
-        }
+        return order.sort(songs)
     }
 
     fun playSong(song: Song) {

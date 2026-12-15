@@ -14,8 +14,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -32,6 +35,7 @@ fun SongItem(
     isPlaying: Boolean = false,
     onClick: () -> Unit,
     onMoreClick: (() -> Unit)? = null,
+    showTrackNumber: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -77,10 +81,25 @@ fun SongItem(
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(2.dp))
+            val subtitleColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+            val trackNum = song.trackNumber?.takeIf { showTrackNumber && it > 0 }
             Text(
-                text = song.artist,
+                text = buildAnnotatedString {
+                    if (trackNum != null) {
+                        withStyle(
+                            SpanStyle(
+                                color = if (isPlaying) AppleRed.copy(alpha = 0.85f) else subtitleColor,
+                                fontWeight = FontWeight.Medium
+                            )
+                        ) {
+                            append("#$trackNum")
+                        }
+                        append(" • ")
+                    }
+                    append(song.artist)
+                },
                 style = MaterialTheme.typography.bodyMedium.copy(
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    color = subtitleColor,
                     fontSize = 15.sp
                 ),
                 maxLines = 1,

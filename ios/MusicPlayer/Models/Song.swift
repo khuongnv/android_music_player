@@ -9,6 +9,7 @@ public struct Song: Identifiable, Hashable, Codable {
     public let fileURL: URL
     public let artworkURL: URL?
     public let dateAdded: Date
+    public let trackNumber: Int?
     
     public init(
         id: String = UUID().uuidString,
@@ -18,7 +19,8 @@ public struct Song: Identifiable, Hashable, Codable {
         duration: TimeInterval = 0,
         fileURL: URL,
         artworkURL: URL? = nil,
-        dateAdded: Date = Date()
+        dateAdded: Date = Date(),
+        trackNumber: Int? = nil
     ) {
         self.id = id
         self.title = title
@@ -28,6 +30,7 @@ public struct Song: Identifiable, Hashable, Codable {
         self.fileURL = fileURL
         self.artworkURL = artworkURL
         self.dateAdded = dateAdded
+        self.trackNumber = trackNumber
     }
 }
 

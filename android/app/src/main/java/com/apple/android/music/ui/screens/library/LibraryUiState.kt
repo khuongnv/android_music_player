@@ -4,6 +4,7 @@ import com.apple.android.music.domain.model.Album
 import com.apple.android.music.domain.model.Artist
 import com.apple.android.music.domain.model.Playlist
 import com.apple.android.music.domain.model.Song
+import com.apple.android.music.domain.model.SongSortOrder
 
 /**
  * UI state for LibraryScreen
@@ -17,15 +18,11 @@ data class LibraryUiState(
     val artists: List<Artist> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
     val selectedTab: LibraryTab = LibraryTab.Songs,
-    val sortOrder: SongSortOrder = SongSortOrder.NAME_ASC,
+    val sortOrder: SongSortOrder = SongSortOrder.DEFAULT,
     val searchQuery: String = "",
     val error: String? = null
 )
 
 enum class LibraryTab {
     Songs, Albums, Artists, Playlists
-}
-
-enum class SongSortOrder {
-    NAME_ASC, NAME_DESC
 }

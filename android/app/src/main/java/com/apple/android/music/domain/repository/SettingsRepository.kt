@@ -1,5 +1,6 @@
 package com.apple.android.music.domain.repository
 
+import com.apple.android.music.domain.model.SongSortOrder
 import com.apple.android.music.domain.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
 
@@ -23,4 +24,7 @@ interface SettingsRepository {
 
     val themeMode: Flow<ThemeMode>
     suspend fun setThemeMode(mode: ThemeMode)
+
+    val songSortOrder: Flow<SongSortOrder>
+    suspend fun setSongSortOrder(order: SongSortOrder)
 }

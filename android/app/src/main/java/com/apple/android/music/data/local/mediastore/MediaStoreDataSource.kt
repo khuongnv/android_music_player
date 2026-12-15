@@ -10,6 +10,7 @@ import android.provider.MediaStore
 import com.apple.android.music.domain.model.Album
 import com.apple.android.music.domain.model.Artist
 import com.apple.android.music.domain.model.Song
+import com.apple.android.music.util.TrackNumberParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -27,15 +28,20 @@ class MediaStoreDataSource @Inject constructor(
     companion object {
         private val ALBUM_ART_URI = Uri.parse("content://media/external/audio/albumart")
         
-        private val SONG_PROJECTION = arrayOf(
-            MediaStore.Audio.Media._ID,
-            MediaStore.Audio.Media.TITLE,
-            MediaStore.Audio.Media.ARTIST,
-            MediaStore.Audio.Media.ALBUM,
-            MediaStore.Audio.Media.DURATION,
-            MediaStore.Audio.Media.ALBUM_ID,
-            MediaStore.Audio.Media.DATA
-        )
+        private val SONG_PROJECTION: Array<String>
+            get() = buildList {
+                add(MediaStore.Audio.Media._ID)
+                add(MediaStore.Audio.Media.TITLE)
+                add(MediaStore.Audio.Media.ARTIST)
+                add(MediaStore.Audio.Media.ALBUM)
+                add(MediaStore.Audio.Media.DURATION)
+                add(MediaStore.Audio.Media.ALBUM_ID)
+                add(MediaStore.Audio.Media.DATA)
+                add(MediaStore.Audio.Media.TRACK)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    add(MediaStore.Audio.Media.CD_TRACK_NUMBER)
+                }
+            }.toTypedArray()
         
         private val ALBUM_PROJECTION = arrayOf(
             MediaStore.Audio.Albums._ID,
@@ -85,6 +91,12 @@ class MediaStoreDataSource @Inject constructor(
                 val durationColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
                 val albumIdColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
                 val dataColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
+                val trackColumn = cursor.getColumnIndex(MediaStore.Audio.Media.TRACK)
+                val cdTrackColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    cursor.getColumnIndex(MediaStore.Audio.Media.CD_TRACK_NUMBER)
+                } else {
+                    -1
+                }
                 
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(idColumn)
@@ -108,6 +120,7 @@ class MediaStoreDataSource @Inject constructor(
                         }
 
                         if (shouldAdd) {
+                            val trackNum = readTrackNumber(cursor, trackColumn, cdTrackColumn)
                             val song = Song(
                                 id = id,
                                 title = title,
@@ -119,7 +132,8 @@ class MediaStoreDataSource @Inject constructor(
                                     id
                                 ),
                                 albumId = albumId,
-                                albumArtUri = ContentUris.withAppendedId(ALBUM_ART_URI, albumId)
+                                albumArtUri = ContentUris.withAppendedId(ALBUM_ART_URI, albumId),
+                                trackNumber = trackNum
                             )
                             songs.add(song)
                         }
@@ -246,6 +260,12 @@ class MediaStoreDataSource @Inject constructor(
             val albumColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
             val durationColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
             val albumIdCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+            val trackCol = cursor.getColumnIndex(MediaStore.Audio.Media.TRACK)
+            val cdTrackCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                cursor.getColumnIndex(MediaStore.Audio.Media.CD_TRACK_NUMBER)
+            } else {
+                -1
+            }
             
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idColumn)
@@ -262,7 +282,8 @@ class MediaStoreDataSource @Inject constructor(
                         id
                     ),
                     albumId = albId,
-                    albumArtUri = ContentUris.withAppendedId(ALBUM_ART_URI, albId)
+                    albumArtUri = ContentUris.withAppendedId(ALBUM_ART_URI, albId),
+                    trackNumber = readTrackNumber(cursor, trackCol, cdTrackCol)
                 )
                 songs.add(song)
             }
@@ -300,6 +321,12 @@ class MediaStoreDataSource @Inject constructor(
             val albumColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
             val durationColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
             val albumIdColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+            val trackColumn = cursor.getColumnIndex(MediaStore.Audio.Media.TRACK)
+            val cdTrackColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                cursor.getColumnIndex(MediaStore.Audio.Media.CD_TRACK_NUMBER)
+            } else {
+                -1
+            }
             
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idColumn)
@@ -316,7 +343,8 @@ class MediaStoreDataSource @Inject constructor(
                         id
                     ),
                     albumId = albumId,
-                    albumArtUri = ContentUris.withAppendedId(ALBUM_ART_URI, albumId)
+                    albumArtUri = ContentUris.withAppendedId(ALBUM_ART_URI, albumId),
+                    trackNumber = readTrackNumber(cursor, trackColumn, cdTrackColumn)
                 )
                 songs.add(song)
             }
@@ -363,5 +391,22 @@ class MediaStoreDataSource @Inject constructor(
         folders.filter { path ->
             path.contains(publicMusicPath, ignoreCase = true) || path.contains("/Music/", ignoreCase = true)
         }.toList().sorted()
+    }
+
+    private fun readTrackNumber(cursor: Cursor, trackCol: Int, cdTrackCol: Int): Int? {
+        val legacyTrack = if (trackCol >= 0 && !cursor.isNull(trackCol)) {
+            cursor.getInt(trackCol)
+        } else {
+            null
+        }
+        val cdTrackStr = if (cdTrackCol >= 0 && !cursor.isNull(cdTrackCol)) {
+            cursor.getString(cdTrackCol)
+        } else {
+            null
+        }
+        return TrackNumberParser.fromMediaStore(
+            mediaStoreTrack = legacyTrack,
+            cdTrackNumber = cdTrackStr
+        )
     }
 }

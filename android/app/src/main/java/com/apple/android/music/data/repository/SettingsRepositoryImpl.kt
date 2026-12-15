@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import coil.Coil
+import com.apple.android.music.domain.model.SongSortOrder
 import com.apple.android.music.domain.model.ThemeMode
 import com.apple.android.music.domain.repository.SettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -39,6 +40,7 @@ class SettingsRepositoryImpl @Inject constructor(
         val SLEEP_TIMER_DURATION = intPreferencesKey("sleep_timer_duration")
         val SLEEP_TIMER_TARGET_TIME = longPreferencesKey("sleep_timer_target_time")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val SONG_SORT_ORDER = stringPreferencesKey("song_sort_order")
     }
 
     override val selectedFolders: Flow<Set<String>> = context.settingsDataStore.data
@@ -186,6 +188,24 @@ class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setThemeMode(mode: ThemeMode) {
         context.settingsDataStore.edit { preferences ->
             preferences[PreferencesKeys.THEME_MODE] = mode.name
+        }
+    }
+
+    override val songSortOrder: Flow<SongSortOrder> = context.settingsDataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { preferences ->
+            SongSortOrder.fromNameOrDefault(preferences[PreferencesKeys.SONG_SORT_ORDER])
+        }
+
+    override suspend fun setSongSortOrder(order: SongSortOrder) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[PreferencesKeys.SONG_SORT_ORDER] = order.name
         }
     }
 

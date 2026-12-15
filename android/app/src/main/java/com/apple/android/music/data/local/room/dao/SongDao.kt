@@ -9,7 +9,11 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface SongDao {
-    @Query("SELECT * FROM songs ORDER BY title ASC")
+    @Query(
+        "SELECT * FROM songs " +
+        "ORDER BY CASE WHEN trackNumber IS NULL OR trackNumber <= 0 THEN 1 ELSE 0 END ASC, " +
+        "trackNumber ASC, title ASC"
+    )
     fun getAllSongs(): Flow<List<SongEntity>>
 
     @Query("SELECT * FROM songs WHERE id = :id")
@@ -17,6 +21,9 @@ interface SongDao {
 
     @Query("SELECT * FROM songs WHERE path = :path LIMIT 1")
     suspend fun getSongByPath(path: String): SongEntity?
+
+    @Query("UPDATE songs SET trackNumber = :trackNumber WHERE id = :songId")
+    suspend fun updateTrackNumber(songId: Long, trackNumber: Int?)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSong(song: SongEntity): Long
@@ -27,7 +34,11 @@ interface SongDao {
     @Query("SELECT * FROM songs WHERE artistId = :artistId ORDER BY title ASC")
     fun getSongsByArtist(artistId: Long): Flow<List<SongEntity>>
     
-    @Query("SELECT * FROM songs WHERE albumId = :albumId ORDER BY title ASC")
+    @Query(
+        "SELECT * FROM songs WHERE albumId = :albumId " +
+        "ORDER BY CASE WHEN trackNumber IS NULL OR trackNumber <= 0 THEN 1 ELSE 0 END ASC, " +
+        "trackNumber ASC, title ASC"
+    )
     fun getSongsByAlbum(albumId: Long): Flow<List<SongEntity>>
 
     @Query("SELECT * FROM songs ORDER BY dateAdded DESC LIMIT 20")

@@ -20,5 +20,6 @@ data class SongEntity(
     val dateAdded: Long,
     val artworkUri: String? = null,
     val albumId: Long? = null, // Foreign key to AlbumEntity if strictly enforcing relational
-    val artistId: Long? = null // Foreign key to ArtistEntity
+    val artistId: Long? = null, // Foreign key to ArtistEntity
+    val trackNumber: Int? = null // ID3 Track Number (e.g. 102)
 )

@@ -26,6 +26,54 @@ public class LocalAudioScanner {
             return nil
         }
     }
+
+    // MARK: - Trích xuất ID3 / iTunes Track Number
+    private func parseTrackNumber(_ raw: String?) -> Int? {
+        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return nil
+        }
+        let firstPart = raw.split(separator: "/").first.map { String($0).trimmingCharacters(in: .whitespaces) } ?? raw
+        guard let num = Int(firstPart), num > 0 else { return nil }
+        return num
+    }
+
+    private func extractTrackNumber(from asset: AVURLAsset) async -> Int? {
+        guard let metadata = try? await asset.load(.metadata) else { return nil }
+
+        for item in metadata {
+            if item.identifier == .id3MetadataTrackNumber {
+                if let strVal = try? await item.load(.stringValue), let parsed = parseTrackNumber(strVal) {
+                    return parsed
+                }
+                if let numVal = try? await item.load(.numberValue), numVal.intValue > 0 {
+                    return numVal.intValue
+                }
+            } else if item.identifier == .iTunesMetadataTrackNumber {
+                if let data = try? await item.load(.dataValue), data.count >= 4 {
+                    // MP4/M4A trkn atom: bytes 2..3 store big-endian UInt16 track number
+                    let track = (Int(data[2]) << 8) | Int(data[3])
+                    if track > 0 { return track }
+                }
+                if let numVal = try? await item.load(.numberValue), numVal.intValue > 0 {
+                    return numVal.intValue
+                }
+                if let strVal = try? await item.load(.stringValue), let parsed = parseTrackNumber(strVal) {
+                    return parsed
+                }
+            } else if let keyStr = item.key as? String {
+                let lowerKey = keyStr.lowercased()
+                if lowerKey == "trck" || lowerKey == "tracknumber" || lowerKey == "track" {
+                    if let strVal = try? await item.load(.stringValue), let parsed = parseTrackNumber(strVal) {
+                        return parsed
+                    }
+                    if let numVal = try? await item.load(.numberValue), numVal.intValue > 0 {
+                        return numVal.intValue
+                    }
+                }
+            }
+        }
+        return nil
+    }
     
     // MARK: - 1. Cấp quyền truy cập Thư viện Apple Music của máy
     public func requestMediaPermissionIfNeeded() async -> Bool {
@@ -130,6 +178,8 @@ public class LocalAudioScanner {
                 }
             }
             
+            let trackNumber = await extractTrackNumber(from: asset)
+
             let song = Song(
                 id: fileURL.path,
                 title: title,
@@ -137,7 +187,8 @@ public class LocalAudioScanner {
                 album: album,
                 duration: durationSeconds,
                 fileURL: fileURL,
-                artworkURL: artworkURL
+                artworkURL: artworkURL,
+                trackNumber: trackNumber
             )
             songs.append(song)
         }
@@ -169,6 +220,7 @@ public class LocalAudioScanner {
                 artworkURL = saveArtworkToCache(data: data, id: "media_\(item.persistentID)")
             }
             
+            let trackNum = item.albumTrackNumber > 0 ? item.albumTrackNumber : nil
             let song = Song(
                 id: String(item.persistentID),
                 title: item.title ?? "Không tên",
@@ -176,7 +228,8 @@ public class LocalAudioScanner {
                 album: item.albumTitle ?? "Không xác định",
                 duration: item.playbackDuration > 0 ? item.playbackDuration : 180.0,
                 fileURL: url,
-                artworkURL: artworkURL
+                artworkURL: artworkURL,
+                trackNumber: trackNum
             )
             songs.append(song)
         }

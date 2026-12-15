@@ -4,6 +4,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import android.provider.MediaStore
 import android.util.Log
 import androidx.documentfile.provider.DocumentFile
@@ -13,6 +14,7 @@ import com.apple.android.music.data.local.room.dao.SongDao
 import com.apple.android.music.data.local.room.entity.AlbumEntity
 import com.apple.android.music.data.local.room.entity.ArtistEntity
 import com.apple.android.music.data.local.room.entity.SongEntity
+import com.apple.android.music.util.TrackNumberParser
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -49,11 +51,22 @@ class MusicScanner @Inject constructor(
     private suspend fun processFile(file: DocumentFile) {
         // Optimization: Check if file already exists in DB by path (URI string)
         val existingSong = songDao.getSongByPath(file.uri.toString())
-        if (existingSong != null) return
+        if (existingSong != null && existingSong.trackNumber != null) return
 
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(context, file.uri)
+
+            val trackStr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
+            val trackNumber = TrackNumberParser.parse(trackStr)
+
+            // Backfill trackNumber for already indexed songs without duplicating records
+            if (existingSong != null) {
+                if (trackNumber != null) {
+                    songDao.updateTrackNumber(existingSong.id, trackNumber)
+                }
+                return
+            }
 
             val title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE) ?: file.name ?: "Unknown Title"
             val artistName = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST) ?: "Unknown Artist"
@@ -97,7 +110,8 @@ class MusicScanner @Inject constructor(
                 dateAdded = System.currentTimeMillis(),
                 artistId = artistId,
                 albumId = albumId,
-                artworkUri = file.uri.toString()
+                artworkUri = file.uri.toString(),
+                trackNumber = trackNumber
             )
             songDao.insertSong(song)
 
@@ -113,7 +127,7 @@ class MusicScanner @Inject constructor(
     }
 
     suspend fun scanMediaStore() = withContext(Dispatchers.IO) {
-        val projection = arrayOf(
+        val projectionList = mutableListOf(
             MediaStore.Audio.Media._ID,
             MediaStore.Audio.Media.TITLE,
             MediaStore.Audio.Media.ARTIST,
@@ -121,8 +135,13 @@ class MusicScanner @Inject constructor(
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.ALBUM_ID,
             MediaStore.Audio.Media.SIZE,
-            MediaStore.Audio.Media.DATE_ADDED
+            MediaStore.Audio.Media.DATE_ADDED,
+            MediaStore.Audio.Media.TRACK
         )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            projectionList.add(MediaStore.Audio.Media.CD_TRACK_NUMBER)
+        }
+        val projection = projectionList.toTypedArray()
         val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
         val sortOrder = "${MediaStore.Audio.Media.TITLE} ASC"
 
@@ -142,6 +161,12 @@ class MusicScanner @Inject constructor(
                 val albumIdCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
                 val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
                 val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+                val trackCol = cursor.getColumnIndex(MediaStore.Audio.Media.TRACK)
+                val cdTrackCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    cursor.getColumnIndex(MediaStore.Audio.Media.CD_TRACK_NUMBER)
+                } else {
+                    -1
+                }
 
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(idCol)
@@ -150,8 +175,29 @@ class MusicScanner @Inject constructor(
                         id
                     )
                     val uriString = uri.toString()
+
+                    val legacyTrack = if (trackCol >= 0 && !cursor.isNull(trackCol)) {
+                        cursor.getInt(trackCol)
+                    } else {
+                        null
+                    }
+                    val cdTrackStr = if (cdTrackCol >= 0 && !cursor.isNull(cdTrackCol)) {
+                        cursor.getString(cdTrackCol)
+                    } else {
+                        null
+                    }
+                    val trackNumber = TrackNumberParser.fromMediaStore(
+                        mediaStoreTrack = legacyTrack,
+                        cdTrackNumber = cdTrackStr
+                    )
+
                     val existing = songDao.getSongByPath(uriString)
-                    if (existing != null) continue
+                    if (existing != null) {
+                        if (existing.trackNumber == null && trackNumber != null) {
+                            songDao.updateTrackNumber(existing.id, trackNumber)
+                        }
+                        continue
+                    }
 
                     val duration = cursor.getLong(durCol)
                     if (duration <= 0) continue
@@ -199,7 +245,8 @@ class MusicScanner @Inject constructor(
                         dateAdded = dateAdded,
                         artistId = artistId,
                         albumId = albumId,
-                        artworkUri = albumArtUri
+                        artworkUri = albumArtUri,
+                        trackNumber = trackNumber
                     )
                     songDao.insertSong(song)
                 }

@@ -103,7 +103,8 @@ class MusicRepositoryImpl @Inject constructor(
             duration = duration,
             uri = Uri.parse(path),
             albumId = albumId ?: -1,
-            albumArtUri = artworkUri?.let { Uri.parse(it) }
+            albumArtUri = artworkUri?.let { Uri.parse(it) },
+            trackNumber = trackNumber
         )
     }
 

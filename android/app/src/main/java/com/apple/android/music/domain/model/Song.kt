@@ -13,7 +13,8 @@ data class Song(
     val duration: Long,
     val uri: Uri,
     val albumId: Long,
-    val albumArtUri: Uri?
+    val albumArtUri: Uri?,
+    val trackNumber: Int? = null
 ) {
     val durationFormatted: String
         get() {
